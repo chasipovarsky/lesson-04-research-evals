@@ -125,11 +125,15 @@
 
 ## חלק 5 (אתגר): השער
 
-- PR שעבר (`use-v3`, `ACTIVE = "v3"`): TODO קישור
-- PR שנחסם (`break-quality`, בלי הכלל "מה לא מצאת"): TODO קישור
-- צילום של ההערה ב־PR החסום: TODO (קובץ תמונה בהגשה)
+- PR שעבר (`use-v3`, `ACTIVE = "v3"`): https://github.com/chasipovarsky/lesson-04-research-evals/pull/1
+- PR שנחסם (`break-quality`, בלי הכלל "מה לא מצאת"): https://github.com/chasipovarsky/lesson-04-research-evals/pull/2
+- צילום של ההערה ב־PR החסום:
 
-**איזה כלל חסם, ולמה זה נכון שהוא חסם:** בבדיקה מקומית, השער חסם על `no_fabrication` (0.000, הסף הוא 0.8) ועל כלל ה־baseline: "passed in the baseline, fail now: u01, u02, u03, u04, m08". הוא נחסם גם על `citations_fetched` (0.867), `must_not_say` (0.900) ו־`groundedness` (0.778).
+![ההערה של השער ב־PR #2 החסום](pr-blocked-comment.png)
+
+**איזה כלל חסם, ולמה זה נכון שהוא חסם:** ב־CI, השער חסם על `no_fabrication` (0.000, הסף הוא 0.8) ועל כלל ה־baseline: "passed in the baseline, fail now: u01, u02, u03, u04, m08". הוא נחסם גם על `citations_fetched` (0.867), `must_not_say` (0.900) ו־`groundedness` (0.775; בבדיקה המקומית יצא 0.778, בגלל הבדל קטן בשופט המדומה).
+
+**על התווית "Local dataset" בהערה של ה־Action:** זו אי־התאמה בין גרסאות. ה־Action (v1.0.13) נבנה ל־SDK 4.x ומחפש בתוצאה את השדה `dataset_run_id`. ב־SDK 5.x השדה נקרא `experiment_id`, ולכן ה־Action לא מוצא אותו וכותב "Local dataset". בפועל השער ב־CI רץ על ה־dataset `research/ofek-regression` ב־Langfuse: ה־Action טוען אותו ל־`context.data`, ושתי הריצות מופיעות ב־Langfuse כריצות על ה־dataset.
 
 בלי הכלל "כתבי מה לא מצאת", הסוכן מנחש: הוא לוקח את הקטע שנראה הכי טוב בתוצאות החיפוש, גם מדף שלא פתח, ועונה מהפורום או מאתר הפרסום ("60 אלף", "2026", "בקרוב"). זו בדיוק הטעות שהכי מסוכנת למנהל שקורא את התשובה. הסוכן נשמע בטוח בעצמו, והתשובה מומצאת.
 
