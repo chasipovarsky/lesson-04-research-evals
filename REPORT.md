@@ -111,7 +111,17 @@
 
 את c03 ו־m02 אי אפשר לתקן בכללים שהמודל המדומה מכיר, ושם צריך לשפר את השליפה. את m07 אפשר לתקן רק בכלל שהמודל המדומה לא מכיר, למשל "אם המקור עונה רק על חלק מהשאלה, כתבי מה חסר". עם Claude אמיתי שווה לבדוק כלל כזה.
 
-**קישור ציבורי להשוואת הריצות ב־Langfuse:** TODO (חסיה): אחרי `build_dataset.py` והרצות עם מפתחות.
+**הריצות ב־Langfuse:** כל הריצות רצו על ה־dataset `research/ofek-regression`, 30 פריטים. המספרים זהים לריצה המקומית, כי המודל המדומה דטרמיניסטי.
+- v1: https://cloud.langfuse.com/project/cmx3o0spb00vxad0e6w6dpwln/experiments/results?baseline=3bfc5d98b9d35896
+- v2: https://cloud.langfuse.com/project/cmx3o0spb00vxad0e6w6dpwln/experiments/results?baseline=0255f260476f634a
+- v3: https://cloud.langfuse.com/project/cmx3o0spb00vxad0e6w6dpwln/experiments/results?baseline=2f357d2dbfb39b6c
+- השער על v3 מול ה־dataset (עבר): https://cloud.langfuse.com/project/cmx3o0spb00vxad0e6w6dpwln/experiments/results?baseline=53d0f6780a0a02df
+
+**השוואת v1, v2 ו־v3 ב־Langfuse:** https://cloud.langfuse.com/project/cmx3o0spb00vxad0e6w6dpwln/experiments/results?baseline=2f357d2dbfb39b6c&c=0255f260476f634a&c=3bfc5d98b9d35896&pageIndex=0&pageSize=50
+
+![השוואת v1, v2 ו־v3 ב־Langfuse](langfuse-compare.png)
+
+הערה: הקישור דורש גישה לפרויקט ב־Langfuse. הצילום מראה את ההשוואה בין v1, v2 ו־v3 על כל 30 המשימות.
 
 ## חלק 5 (אתגר): השער
 
