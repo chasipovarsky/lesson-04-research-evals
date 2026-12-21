@@ -187,31 +187,26 @@ def claim_checks(*, output, **kwargs):
     real = [c for c in claims(output["report"]) if not c.is_gap]
     if not real:
         return []
-    fetched = set(output["fetched"])
-    recall_hits, grounded, pair_scores, unsupported = 0, 0, [], []
+    pairs, supported, grounded, bad = [], 0, 0, []
     for cl in real:
-        supported_any = supported_good = False
+        ok = good = False
         for n in cl.cites:
-            cite = by_n.get(n, {"doc_id": "", "url": ""})     # [n] with no line in "מקורות:" -> empty excerpt
+            cite = by_n.get(n, {"doc_id": "", "url": ""})
             v = judge_claim(cl.text, excerpt_for(cl.text, cite["doc_id"]), cite["url"])["verdict"]
-            # SUPPORTED = 1, PARTIAL = 0.5, anything else (NOT_SUPPORTED, CANNOT_TELL, INVALID) = 0
-            pair_scores.append(1.0 if v == "SUPPORTED" else 0.5 if v == "PARTIAL" else 0.0)
+            pairs.append(1.0 if v == "SUPPORTED" else 0.5 if v == "PARTIAL" else 0.0)
             if v == "SUPPORTED":
-                supported_any = True
-                if cite["doc_id"] in fetched and TIER.get(host(cite["url"]), 3) != 3:
-                    supported_good = True
-        recall_hits += supported_any          # a claim with no citation never gets here: counts as 0
-        grounded += supported_good
-        if not supported_any:
-            unsupported.append(cl.text[:60])
-    n_claims = len(real)
-    comment = ("not supported: " + " | ".join(unsupported[:3])) if unsupported else ""
+                ok = True
+                if cite["doc_id"] in output["fetched"] and TIER.get(host(cite["url"]), 3) < 3:
+                    good = True
+        supported += ok
+        grounded += good
+        if not ok:
+            bad.append(cl.text[:60])
     return [
-        Evaluation(name="citation_recall", value=round(recall_hits / n_claims, 4), comment=comment),
-        # no (claim, citation) pairs at all (claims with no citations): precision is 0, nothing was supported
-        Evaluation(name="citation_precision",
-                   value=round(sum(pair_scores) / len(pair_scores), 4) if pair_scores else 0.0),
-        Evaluation(name="groundedness", value=round(grounded / n_claims, 4)),
+        Evaluation(name="citation_recall", value=round(supported / len(real), 4),
+                   comment=("not supported: " + " | ".join(bad[:3])) if bad else ""),
+        Evaluation(name="citation_precision", value=round(sum(pairs) / len(pairs), 4) if pairs else 0.0),
+        Evaluation(name="groundedness", value=round(grounded / len(real), 4)),
     ]
 
 
@@ -227,20 +222,20 @@ def coverage(*, output, expected_output, **kwargs):
     nuggets = (expected_output or {}).get("must_cover", [])
     if not nuggets:
         return []
-    points = {"YES": 1.0, "PARTIAL": 0.5}           # NO (or INVALID) = 0
-    total = weight_sum = 0.0
-    missing_vital = []
+    total = weight = 0.0
+    missing = []
     for nug in nuggets:
         v = judge_nugget(nug["text"], output["report"])["verdict"]
-        w = 2.0 if nug.get("vital") else 1.0            # vital facts weigh twice
-        total += w * points.get(v, 0.0)
-        weight_sum += w
+        score = 1.0 if v == "YES" else 0.5 if v == "PARTIAL" else 0.0
+        w = 2.0 if nug.get("vital") else 1.0
+        total += w * score
+        weight += w
         if nug.get("vital") and v != "YES":
-            missing_vital.append(f"{nug['id']} ({v})")
+            missing.append(nug["id"])
     return [
-        Evaluation(name="coverage", value=round(total / weight_sum, 4)),
-        Evaluation(name="vital_covered", value=0.0 if missing_vital else 1.0,
-                   comment=("missing vital: " + ", ".join(missing_vital)) if missing_vital else ""),
+        Evaluation(name="coverage", value=round(total / weight, 4)),
+        Evaluation(name="vital_covered", value=0.0 if missing else 1.0,
+                   comment=f"missing vital: {', '.join(missing)}" if missing else ""),
     ]
 
 

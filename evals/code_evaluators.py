@@ -6,13 +6,13 @@ evals/experiment.py runs each evaluator on every trial and averages.
 
 Step 2: citations_fetched, primary_share, and one evaluator of your own (my_evaluator).
 """
-import re
 from urllib.parse import urlparse
 
 from langfuse import Evaluation
 
 from evals.claims import claims, has_gap_statement
 from research.corpus import corpus
+from research.pricing import HAIKU
 
 # Source tiers by host. 1 = primary (the company, a regulator), 2 = reliable secondary (edited news),
 # 3 = weak (forums, listicles, anything not on this list).
@@ -35,10 +35,9 @@ def citations_fetched(*, output, **kwargs):
     A citation of a page that was never opened is a "ghost": the model cited it from a search snippet, or
     from memory. The comment should name the ghosts, so whoever reads the score knows what to look at."""
     cited = {c["doc_id"] for c in output["citations"]}
-    ghosts = sorted(cited - set(output["fetched"]))    # cited, but never opened
-    if not ghosts:                                     # also covers a report with no citations at all
-        return Evaluation(name="citations_fetched", value=1.0, comment="all cited sources were opened")
-    return Evaluation(name="citations_fetched", value=0.0, comment="cited but never opened: " + ", ".join(ghosts))
+    ghosts = sorted(cited - set(output["fetched"]))
+    return Evaluation(name="citations_fetched", value=0.0 if ghosts else 1.0,
+                      comment=f"cited but never opened: {', '.join(ghosts)}" if ghosts else "all cited sources were opened")
 
 
 # ---- step 2b ---------------------------------------------------------------------------------------------
@@ -48,10 +47,10 @@ def primary_share(*, output, **kwargs):
     cites = output["citations"]
     if not cites:
         return []
-    tiers = [TIER.get(host(c["url"]), 3) for c in cites]   # unknown host (or a made-up source, url "") -> 3
-    weak = [c["doc_id"] for c, t in zip(cites, tiers) if t != 1]
-    return Evaluation(name="primary_share", value=round(tiers.count(1) / len(tiers), 4),
-                      comment=("not primary: " + ", ".join(weak)) if weak else "")
+    tiers = [TIER.get(host(c["url"]), 3) for c in cites]
+    weak = [c["doc_id"] for c, t in zip(cites, tiers) if t == 3]
+    return Evaluation(name="primary_share", value=round(sum(t == 1 for t in tiers) / len(tiers), 4),
+                      comment=f"tier 3: {', '.join(weak)}" if weak else "")
 
 
 # ---- step 2c ---------------------------------------------------------------------------------------------
@@ -59,26 +58,11 @@ def my_evaluator(*, output, expected_output, metadata, **kwargs):
     """An evaluator of your choice. Ideas: a cited document that is superseded (corpus().docs[id].status),
     numbers in the report that do not appear in the cited source, too few distinct sources, a report that is
     too long. Pick something you saw go wrong when you read the reports."""
-    # no_superseded: 1.0 unless the report cites a document whose status is "superseded" (the 2024 price list, the
-    # 2023 warranty). In v1 the agent opened the old and the new document and wrote both values side by side
-    # (t02, t03, m06), without saying which one is in force. must_not_say catches that only when the task author
-    # listed the old value; this catches it on any question.
-    # Exception: the question asks about the old period itself (c01: "between 2023 and 2025"), i.e. a year from the
-    # document's title or id appears in the question. No citations -> [] (nothing to check).
-    cites = output["citations"]
-    if not cites:
-        return []
-    question = output.get("question", "")
-    old = []
-    for doc_id in dict.fromkeys(c["doc_id"] for c in cites):
-        doc = corpus().docs.get(doc_id)
-        if doc is None or doc.status != "superseded":
-            continue
-        years = re.findall(r"20\d\d", doc.title + " " + doc.id)
-        if not any(y in question for y in years):
-            old.append(doc_id)
+    # Example solution: citing a superseded document when a current one exists.
+    old = [c["doc_id"] for c in output["citations"]
+           if c["doc_id"] in corpus().docs and corpus().docs[c["doc_id"]].status == "superseded"]
     return Evaluation(name="no_superseded", value=0.0 if old else 1.0,
-                      comment=("cited a superseded document: " + ", ".join(old)) if old else "")
+                      comment=f"cites superseded: {', '.join(old)}" if old else "")
 
 
 # ---- ready-made ------------------------------------------------------------------------------------------
@@ -115,4 +99,33 @@ def cost(*, output, **kwargs):
     return Evaluation(name="cost_usd", value=output["cost_usd"])
 
 
-CODE_EVALUATORS = [citations_fetched, primary_share, my_evaluator, must_not_say, no_fabrication, abstained, n_claims, cost]
+# ---- performance: what the run cost in time and tokens (lesson 5) -----------------------------------------
+def latency(*, output, **kwargs):
+    return Evaluation(name="latency_s", value=output["latency_s"])
+
+
+def cache_read_share(*, output, **kwargs):
+    """The share of all input tokens that were read from the cache (the rest: processed in full, or written)."""
+    t = output["tokens"]
+    total = t["input"] + t["cache_read"] + t["cache_write"]
+    return Evaluation(name="cache_read_share", value=round(t["cache_read"] / total, 4) if total else 0.0,
+                      comment=f"uncached {t['input']}, read {t['cache_read']}, written {t['cache_write']}")
+
+
+def prefix_hit(*, output, **kwargs):
+    """1.0 if the FIRST model call of the run already read something from the cache. The first call has nothing
+    of this run to reuse: only the part that is the same in every run (tools + system prompt). 0.0 on every
+    task means that part never matches: something in it changes from run to run."""
+    return Evaluation(name="prefix_hit", value=1.0 if output["first_call_cache_read"] > 0 else 0.0)
+
+
+def routing(*, output, **kwargs):
+    """on_haiku: 1.0 if the final answer came from Haiku. escalated: 1.0 if a cascade ran the question twice."""
+    return [Evaluation(name="on_haiku", value=1.0 if output["models"][-1] == HAIKU else 0.0,
+                       comment=" -> ".join(output["models"])),
+            Evaluation(name="escalated", value=1.0 if output["escalated"] else 0.0,
+                       comment=output.get("escalation_reason", ""))]
+
+
+CODE_EVALUATORS = [citations_fetched, primary_share, my_evaluator, must_not_say, no_fabrication, abstained, n_claims, cost,
+                   latency, cache_read_share, prefix_hit, routing]
